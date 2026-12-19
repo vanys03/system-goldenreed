@@ -757,22 +757,12 @@ class VentasController extends Controller
 
     public function filtrarCorte(Request $request)
     {
-        $request->validate([
-            'fecha_inicio' => 'nullable|date',
-            'fecha_fin' => 'nullable|date|after_or_equal:fecha_inicio',
-        ]);
-
-        // El corte paso de un solo dia a un rango. Si solo llega un extremo se
-        // usa como los dos, para que "un dia" siga siendo un caso del rango.
-        // El parametro 'fecha' se sigue aceptando por los enlaces viejos.
-        $inicio = $request->fecha_inicio ?: ($request->fecha ?: now()->toDateString());
-        $fin = $request->fecha_fin ?: $inicio;
-
+        $fecha = $request->fecha ?? now()->toDateString();
         $usuario_id = $request->usuario_id;
         $tipo_cliente = $request->tipo_cliente;
 
         $query = Venta::with(['cliente', 'usuario'])
-            ->whereBetween('created_at', [$inicio . ' 00:00:00', $fin . ' 23:59:59']);
+            ->whereDate('created_at', $fecha);
 
         if ($usuario_id) {
             $query->where('usuario_id', $usuario_id);
@@ -788,7 +778,6 @@ class VentasController extends Controller
 
         return response()->json([
             'ventas' => $ventas,
-            'rango' => ['inicio' => $inicio, 'fin' => $fin],
             'totalEfectivo' => $ventas->where('tipo_pago', 'Efectivo')->sum('total'),
             'totalTransferencia' => $ventas->where('tipo_pago', 'Transferencia')->sum('total'),
             'conteoEfectivo' => $ventas->where('tipo_pago', 'Efectivo')->count(),

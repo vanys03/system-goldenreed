@@ -7,36 +7,72 @@
      ========================================================== --}}
 @include('components.estilos-filtros')
 
-<div class="card mx-4 mt-4 mb-3 panel-filtros">
-        <div class="card-header pb-3 filtros-toggle d-flex justify-content-between align-items-center"
-         data-bs-toggle="collapse" data-bs-target="#panel-filtros"
-         role="button" aria-expanded="false" aria-controls="panel-filtros">
-        <h6 class="mb-0 d-flex align-items-center gap-2">
-            <i class="material-icons text-sm filtros-chevron">expand_more</i>
-            <i class="material-icons text-sm">filter_alt</i>
-            Filtros
-            <span id="chip-filtros-activos" class="badge bg-gradient-primary d-none"></span>
-        </h6>
+{{-- ==========================================================
+     RESUMEN - se recalcula en cada peticion sobre TODO el
+     conjunto filtrado, no solo sobre la pagina visible.
+     ========================================================== --}}
+@php
+    $tarjetasResumen = [
+        ['clave' => 'pagos',         'titulo' => 'Pagos',         'color' => 'text-dark',    'dinero' => false],
+        ['clave' => 'total',         'titulo' => 'Total cobrado', 'color' => 'text-success', 'dinero' => true],
+        ['clave' => 'efectivo',      'titulo' => 'Efectivo',      'color' => 'text-success', 'dinero' => true],
+        ['clave' => 'transferencia', 'titulo' => 'Transferencia', 'color' => 'text-info',    'dinero' => true],
+        ['clave' => 'descuentos',    'titulo' => 'Descuentos',    'color' => 'text-warning', 'dinero' => true],
+        ['clave' => 'recargos',      'titulo' => 'Recargos',      'color' => 'text-danger',  'dinero' => true],
+    ];
+@endphp
 
-        <small class="text-secondary filtros-aviso-abrir">Clic para desplegar</small>
-        <small class="text-secondary filtros-aviso-cerrar">Clic para plegar</small>
-    </div>
+<div class="d-flex flex-wrap gap-2 mx-4 mt-4 mb-2" id="resumen-historial">
+    @foreach ($tarjetasResumen as $tarjeta)
+        <div class="card shadow-sm border-0">
+                {{-- Titulo y cifra en la misma linea: la tarjeta mide la mitad
+                     de alto que apilandolos uno sobre otro. --}}
+                <div class="card-body py-2 px-3 d-flex align-items-center gap-3">
+                    <span class="text-xs text-secondary text-truncate">{{ $tarjeta['titulo'] }}</span>
+                    <h6 class="mb-0 text-nowrap {{ $tarjeta['color'] }}"
+                        data-resumen="{{ $tarjeta['clave'] }}"
+                        data-dinero="{{ $tarjeta['dinero'] ? '1' : '0' }}">&mdash;</h6>
+                </div>
+            </div>
+    @endforeach
+</div>
 
-<div class="collapse" id="panel-filtros">
-        <div class="card-body pt-3">
-            <form id="form-filtros-historial" onsubmit="return false;">
+<div class="card mx-4 mt-2 mb-3 panel-filtros">
+    <form id="form-filtros-historial" onsubmit="return false;">
 
-                {{-- Fila 1: busqueda y rango de fechas --}}
-                <div class="row g-3 align-items-end filtros-grupo">
-                    <div class="col-md-4">
-                        <label class="form-label text-xs mb-1">Buscar</label>
-                        <input type="text" name="buscar" class="form-control form-control-sm"
-                               placeholder="Nombre, folio, teléfono o vendedor" autocomplete="off">
+        {{-- Encabezado: el buscador siempre visible a la izquierda y el
+             acceso al resto de filtros pegado a la derecha. --}}
+        <div class="card-header pb-3">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-7">
+                    <label class="form-label text-xs mb-1" for="historial-buscar">Buscar</label>
+                    <input type="text" id="historial-buscar" name="buscar"
+                           class="form-control form-control-sm"
+                           placeholder="Nombre, folio, teléfono o vendedor" autocomplete="off">
+                </div>
+
+                <div class="col-md-5 text-md-end">
+                    <div class="filtros-toggle d-inline-flex align-items-center gap-2"
+                         data-bs-toggle="collapse" data-bs-target="#panel-filtros"
+                         role="button" aria-expanded="false" aria-controls="panel-filtros">
+                        <i class="material-icons text-sm">filter_alt</i>
+                        <h6 class="mb-0">Más filtros</h6>
+                        <span id="chip-filtros-activos" class="badge bg-gradient-primary d-none"></span>
+                        <small class="text-secondary filtros-aviso-abrir">desplegar</small>
+                        <small class="text-secondary filtros-aviso-cerrar">plegar</small>
+                        <i class="material-icons text-sm filtros-chevron">expand_more</i>
                     </div>
+                </div>
+            </div>
+        </div>
 
-                    {{-- Sin rango por defecto: el historial abre completo y los
-                         atajos de abajo lo acotan en un clic. Con paginado
-                         server-side traer "todo" ya no cuesta nada. --}}
+        <div class="collapse" id="panel-filtros">
+            <div class="card-body pt-3">
+
+                {{-- Fila 1: rango de fechas. Sin rango por defecto: el
+                     historial abre completo y los atajos lo acotan en un
+                     clic, que con paginado server-side ya no cuesta nada. --}}
+                <div class="row g-3 align-items-end filtros-grupo">
                     <div class="col-md-2">
                         <label class="form-label text-xs mb-1">Desde</label>
                         <input type="date" name="fecha_inicio" class="form-control form-control-sm">
@@ -149,37 +185,7 @@
                         </button>
                     </div>
                 </div>
-            </form>
-        </div>
-    </div>
-</div>
-
-{{-- ==========================================================
-     RESUMEN - se recalcula en cada peticion sobre TODO el
-     conjunto filtrado, no solo sobre la pagina visible.
-     ========================================================== --}}
-@php
-    $tarjetasResumen = [
-        ['clave' => 'pagos',         'titulo' => 'Pagos',         'color' => 'text-dark',    'dinero' => false],
-        ['clave' => 'total',         'titulo' => 'Total cobrado', 'color' => 'text-success', 'dinero' => true],
-        ['clave' => 'efectivo',      'titulo' => 'Efectivo',      'color' => 'text-success', 'dinero' => true],
-        ['clave' => 'transferencia', 'titulo' => 'Transferencia', 'color' => 'text-info',    'dinero' => true],
-        ['clave' => 'descuentos',    'titulo' => 'Descuentos',    'color' => 'text-warning', 'dinero' => true],
-        ['clave' => 'recargos',      'titulo' => 'Recargos',      'color' => 'text-danger',  'dinero' => true],
-    ];
-@endphp
-
-<div class="d-flex flex-wrap gap-2 mx-4 mb-2" id="resumen-historial">
-    @foreach ($tarjetasResumen as $tarjeta)
-        <div class="card shadow-sm border-0">
-                {{-- Titulo y cifra en la misma linea: la tarjeta mide la mitad
-                     de alto que apilandolos uno sobre otro. --}}
-                <div class="card-body py-2 px-3 d-flex align-items-center gap-3">
-                    <span class="text-xs text-secondary text-truncate">{{ $tarjeta['titulo'] }}</span>
-                    <h6 class="mb-0 text-nowrap {{ $tarjeta['color'] }}"
-                        data-resumen="{{ $tarjeta['clave'] }}"
-                        data-dinero="{{ $tarjeta['dinero'] ? '1' : '0' }}">&mdash;</h6>
-                </div>
             </div>
-    @endforeach
+        </div>
+    </form>
 </div>

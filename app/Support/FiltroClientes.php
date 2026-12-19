@@ -141,10 +141,10 @@ class FiltroClientes
                 COALESCE(SUM(clientes.activo = 0), 0) as inactivos,
                 COALESCE(SUM(CASE WHEN clientes.activo = 1 THEN paquetes.precio ELSE 0 END), 0) as mensual,
                 COALESCE(SUM(
-                    (clientes.telefono1 IS NULL OR clientes.telefono1 = "")
-                    AND (clientes.telefono2 IS NULL OR clientes.telefono2 = "")
+                    (clientes.telefono1 IS NULL OR clientes.telefono1 = ?)
+                    AND (clientes.telefono2 IS NULL OR clientes.telefono2 = ?)
                 ), 0) as sin_telefono
-            ')
+            ', ['', ''])
             ->first();
 
         return [

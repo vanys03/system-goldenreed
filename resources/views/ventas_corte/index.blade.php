@@ -79,8 +79,6 @@
                             <form method="POST" action="{{ route('ventas.pago.transferencia') }}">
                                 @csrf
                                 <input type="hidden" name="fecha" value="{{ request('fecha') }}">
-                                <input type="hidden" name="fecha_inicio" value="{{ request('fecha_inicio') }}">
-                                <input type="hidden" name="fecha_fin" value="{{ request('fecha_fin') }}">
                                 <input type="hidden" name="usuario_id" value="{{ request('usuario_id') }}">
                                 <input type="hidden" name="tipo_cliente" value="{{ request('tipo_cliente') }}">
 
@@ -263,86 +261,44 @@
 
 
         <div class="card m-4 p-4">
-            @include('components.estilos-filtros')
+            <form onsubmit="return false;">
+                <div class="row mb-4">
 
-            {{-- Panel plegable: el corte dejo de ser de un solo dia, ahora el
-                 rango va con sus dos campos etiquetados para que se vea de
-                 donde a donde corta. --}}
-            <div class="panel-filtros mb-3">
-                <div class="filtros-toggle d-flex justify-content-between align-items-center pb-2"
-                     data-bs-toggle="collapse" data-bs-target="#panel-filtros-corte"
-                     role="button" aria-expanded="false" aria-controls="panel-filtros-corte">
-                    <h6 class="mb-0 d-flex align-items-center gap-2">
-                        <i class="material-icons text-sm filtros-chevron">expand_more</i>
-                        <i class="material-icons text-sm">filter_alt</i>
-                        Filtros del corte
-                        <span id="chip-rango-corte" class="badge bg-gradient-primary"></span>
-                    </h6>
+                    <div class="col-md-4">
+                        <label>Fecha</label>
+                        <input type="date" name="fecha" class="form-control" value="{{ now()->format('Y-m-d') }}">
+                    </div>
 
-                    <small class="text-secondary filtros-aviso-abrir">Clic para desplegar</small>
-        <small class="text-secondary filtros-aviso-cerrar">Clic para plegar</small>
+                    <div class="col-md-4">
+                        <label>Usuario</label>
+                        <select name="usuario_id" class="form-control">
+                            <option value="">Todos</option>
+                            @foreach($usuarios as $usuario)
+                                <option value="{{ $usuario->id }}">
+                                    {{ $usuario->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <label>Tipo de cliente</label>
+                        <select name="tipo_cliente" class="form-control">
+                            <option value="">Todos</option>
+                            @foreach($tiposClientes as $tipo)
+                                <option value="{{ $tipo }}">
+                                    {{ ucfirst($tipo) }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+
                 </div>
 
-                <div class="collapse" id="panel-filtros-corte">
-                    <form onsubmit="return false;">
-                        <div class="row g-3 filtros-grupo">
-                            <div class="col-md-3">
-                                <label class="form-label text-xs mb-1" for="corte-fecha-inicio">Desde</label>
-                                <input type="date" id="corte-fecha-inicio" name="fecha_inicio"
-                                       class="form-control form-control-sm"
-                                       value="{{ now()->format('Y-m-d') }}">
-                            </div>
-
-                            <div class="col-md-3">
-                                <label class="form-label text-xs mb-1" for="corte-fecha-fin">Hasta</label>
-                                <input type="date" id="corte-fecha-fin" name="fecha_fin"
-                                       class="form-control form-control-sm"
-                                       value="{{ now()->format('Y-m-d') }}">
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label text-xs mb-1">Atajos</label>
-                                <div class="btn-group btn-group-sm d-flex flex-wrap" role="group">
-                                    <button type="button" class="btn btn-outline-secondary mb-0 preset-corte" data-preset="hoy">Hoy</button>
-                                    <button type="button" class="btn btn-outline-secondary mb-0 preset-corte" data-preset="ayer">Ayer</button>
-                                    <button type="button" class="btn btn-outline-secondary mb-0 preset-corte" data-preset="semana">Semana</button>
-                                    <button type="button" class="btn btn-outline-secondary mb-0 preset-corte" data-preset="mes">Mes</button>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="row g-3 mt-1 filtros-grupo">
-                            <div class="col-md-6">
-                                <label class="form-label text-xs mb-1" for="corte-usuario">Usuario</label>
-                                <select id="corte-usuario" name="usuario_id" class="form-control form-control-sm">
-                                    <option value="">Todos</option>
-                                    @foreach($usuarios as $usuario)
-                                        <option value="{{ $usuario->id }}">
-                                            {{ $usuario->name }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label class="form-label text-xs mb-1" for="corte-tipo-cliente">Tipo de cliente</label>
-                                <select id="corte-tipo-cliente" name="tipo_cliente" class="form-control form-control-sm">
-                                    <option value="">Todos</option>
-                                    @foreach($tiposClientes as $tipo)
-                                        <option value="{{ $tipo }}">
-                                            {{ ucfirst($tipo) }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        </div>
-
-                        <button type="button" class="btn btn-primary w-100 mt-3 mb-0" id="btnFiltrar">
-                            Buscar
-                        </button>
-                    </form>
-                </div>
-            </div>
+                <button type="button" class="btn btn-primary w-100" id="btnFiltrar">
+                    Buscar
+                </button>
+            </form>
 
             <hr>
 
@@ -419,86 +375,12 @@
 
         document.getElementById('btnFiltrar').addEventListener('click', filtrarCorte);
 
-        // ---- Atajos del rango ----
-        // Se arma a mano y no con toISOString(), que convierte a UTC y en
-        // Mexico (UTC-6) adelanta un dia cuando ya pasaron las 18:00.
-        function isoLocalCorte(fecha) {
-            return fecha.getFullYear()
-                + '-' + String(fecha.getMonth() + 1).padStart(2, '0')
-                + '-' + String(fecha.getDate()).padStart(2, '0');
-        }
-
-        function rangoCorte(preset) {
-            const hoy = new Date();
-
-            if (preset === 'hoy') return [hoy, hoy];
-
-            if (preset === 'ayer') {
-                const ayer = new Date(hoy);
-                ayer.setDate(hoy.getDate() - 1);
-                return [ayer, ayer];
-            }
-
-            if (preset === 'semana') {
-                const dia = hoy.getDay();                   // 0 = domingo
-                const lunes = new Date(hoy);
-                lunes.setDate(hoy.getDate() - (dia === 0 ? 6 : dia - 1));
-                const domingo = new Date(lunes);
-                domingo.setDate(lunes.getDate() + 6);
-                return [lunes, domingo];
-            }
-
-            return [new Date(hoy.getFullYear(), hoy.getMonth(), 1),
-                    new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0)];
-        }
-
-        document.querySelectorAll('.preset-corte').forEach(function (boton) {
-            boton.addEventListener('click', function () {
-                const rango = rangoCorte(this.dataset.preset);
-
-                document.getElementById('corte-fecha-inicio').value = isoLocalCorte(rango[0]);
-                document.getElementById('corte-fecha-fin').value = isoLocalCorte(rango[1]);
-
-                document.querySelectorAll('.preset-corte').forEach(b => b.classList.remove('active'));
-                this.classList.add('active');
-
-                filtrarCorte();
-            });
-        });
-
-        /** Deja visible en el encabezado el periodo que se esta cortando. */
-        function pintarRangoCorte(inicio, fin) {
-            const chip = document.getElementById('chip-rango-corte');
-            if (!chip) return;
-
-            const bonita = valor => valor.split('-').reverse().join('/');
-
-            chip.textContent = inicio === fin
-                ? bonita(inicio)
-                : bonita(inicio) + ' → ' + bonita(fin);
-        }
-
         function filtrarCorte() {
-            const inicio = document.getElementById('corte-fecha-inicio').value;
-            const fin = document.getElementById('corte-fecha-fin').value || inicio;
-            const usuario = document.getElementById('corte-usuario').value;
-            const tipo = document.getElementById('corte-tipo-cliente').value;
+            const fecha = document.querySelector('[name="fecha"]').value;
+            const usuario = document.querySelector('[name="usuario_id"]').value;
+            const tipo = document.querySelector('[name="tipo_cliente"]').value;
 
-            if (fin < inicio) {
-                alert('La fecha "Hasta" no puede ser anterior a "Desde".');
-                return;
-            }
-
-            const parametros = new URLSearchParams({
-                fecha_inicio: inicio,
-                fecha_fin: fin,
-                usuario_id: usuario,
-                tipo_cliente: tipo,
-            });
-
-            pintarRangoCorte(inicio, fin);
-
-            fetch(`{{ route('ventas.corte.filtrar') }}?${parametros}`)
+            fetch(`{{ route('ventas.corte.filtrar') }}?fecha=${fecha}&usuario_id=${usuario}&tipo_cliente=${tipo}`)
                 .then(res => res.json())
                 .then(data => {
                     actualizarTabla(data.ventas);

@@ -42,7 +42,7 @@ $(function () {
         serverSide: true,
         processing: true,
         deferRender: true,
-        searching: false,          // el buscador propio va en el panel de filtros
+        searching: false,          // el buscador propio va en el encabezado
         pageLength: 25,
         lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
         order: [[2, 'desc']],
@@ -96,9 +96,16 @@ $(function () {
 
     $form.on('change', 'select, input[type="date"], input[type="checkbox"]', recargar);
 
-    /** Cuenta filtros activos para el badge del encabezado. */
+    /**
+     * Cuenta los filtros activos para el badge del encabezado.
+     * Excluye el buscador: vive fuera del panel y siempre se ve, asi que
+     * incluirlo haria que el contador hablara de algo que no esta escondido.
+     */
     function pintarContador() {
-        const total = Object.keys(filtrosActuales()).length;
+        const filtros = filtrosActuales();
+        delete filtros.buscar;
+
+        const total = Object.keys(filtros).length;
         const $chip = $('#chip-filtros-activos');
 
         if (total === 0) {

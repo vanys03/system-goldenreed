@@ -145,12 +145,12 @@ class HistorialVentas
             ->selectRaw('
                 COUNT(*)                        as pagos,
                 COALESCE(SUM(ventas.total), 0)  as total,
-                COALESCE(SUM(CASE WHEN ventas.tipo_pago = "Efectivo"      THEN ventas.total ELSE 0 END), 0) as efectivo,
-                COALESCE(SUM(CASE WHEN ventas.tipo_pago = "Transferencia" THEN ventas.total ELSE 0 END), 0) as transferencia,
+                COALESCE(SUM(CASE WHEN ventas.tipo_pago = ? THEN ventas.total ELSE 0 END), 0) as efectivo,
+                COALESCE(SUM(CASE WHEN ventas.tipo_pago = ? THEN ventas.total ELSE 0 END), 0) as transferencia,
                 COALESCE(SUM(ventas.descuento), 0) as descuentos,
                 COALESCE(SUM(ventas.recargo_domicilio + ventas.recargo_atraso), 0) as recargos,
                 COUNT(DISTINCT ventas.cliente_id) as clientes
-            ')
+            ', ['Efectivo', 'Transferencia'])
             ->first();
 
         return [
