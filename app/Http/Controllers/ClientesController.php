@@ -14,24 +14,55 @@ use App\Models\Contador;
 use App\Models\Folio;
 use App\Models\Paquete;
 use App\Services\ContratoPdfService;
+use App\Support\FiltroClientes;
 use Yajra\DataTables\Facades\DataTables;
 
 class ClientesController extends Controller
 {
     public function __construct()
     {
-        $this->middleware('permission:Ver clientes')->only(['index', 'data', 'show', 'contrato', 'contratoBlanco', 'foliosDisponibles']);
+        $this->middleware('permission:Ver clientes')->only([
+            'index', 'data', 'show', 'contrato', 'contratoBlanco', 'foliosDisponibles',
+            'estadoClientes', 'reporteClientes',
+        ]);
         $this->middleware('permission:Crear clientes')->only(['create', 'store', 'contratoBlanco']);
-        $this->middleware('permission:Editar clientes')->only(['edit', 'update']);
+        $this->middleware('permission:Editar clientes')->only([
+            'edit', 'update', 'toggleEstado', 'updateTipo', 'deshabilitar',
+        ]);
         $this->middleware('permission:Eliminar clientes')->only('destroy');
     }
 
     public function index()
     {
-        $paquetes = Paquete::all();
+        $paquetes = Paquete::orderBy('nombre')->get();
         $folios = Folio::whereNull('cliente_id')->orderBy('numero')->get();
 
-        return view('clientes.index', compact('paquetes', 'folios'));
+        return view('clientes.index', [
+            'paquetes' => $paquetes,
+            'folios' => $folios,
+            'zonas' => $this->zonasDisponibles(),
+            'torres' => $this->torresDisponibles(),
+        ]);
+    }
+
+    /** Zonas dadas de alta, para poblar los selectores de filtro. */
+    private function zonasDisponibles()
+    {
+        return Cliente::whereNotNull('zona')
+            ->where('zona', '!=', '')
+            ->distinct()
+            ->orderBy('zona')
+            ->pluck('zona');
+    }
+
+    /** Torres dadas de alta, para poblar los selectores de filtro. */
+    private function torresDisponibles()
+    {
+        return Cliente::whereNotNull('torre')
+            ->where('torre', '!=', '')
+            ->distinct()
+            ->orderBy('torre')
+            ->pluck('torre');
     }
 
     public function foliosDisponibles()
@@ -43,20 +74,25 @@ class ClientesController extends Controller
         return response()->json($folios);
     }
 
-    public function data()
+    public function data(Request $request)
     {
-        $query = Cliente::select(['id', 'nombre', 'telefono1', 'telefono2', 'dia_cobro', 'referencias', 'tipo', 'activo']);
+        $filtros = $request->only(FiltroClientes::FILTROS);
 
-        return DataTables::eloquent($query)
+        return DataTables::eloquent(FiltroClientes::paraTabla($filtros))
+            ->editColumn('folio', fn($cliente) => '<p class="text-xs mb-0 text-center">'
+                . ($cliente->folio ? 'GD' . str_pad($cliente->folio, 4, '0', STR_PAD_LEFT) : '—')
+                . '</p>')
+            ->addColumn('paquete', fn($cliente) => '<p class="text-xs mb-0">'
+                . e($cliente->paquete_nombre ?: 'Sin paquete')
+                . ($cliente->paquete_precio ? '<br><small class="text-secondary">$' . number_format($cliente->paquete_precio, 2) . '</small>' : '')
+                . '</p>')
             ->editColumn('nombre', function ($cliente) {
                 $colorClass = $cliente->tipo === 'A' ? 'text-danger' : ($cliente->tipo === 'C' ? 'text-info' : '');
                 return '<h6 class="mb-0 text-xs ' . $colorClass . '">' . e($cliente->nombre) . '</h6>';
             })
             ->editColumn('telefono1', fn($cliente) => '<p class="text-xs mb-0">' . e($cliente->telefono1) . '</p>')
-            ->editColumn('telefono2', fn($cliente) => '<p class="text-xs mb-0">' . e($cliente->telefono2) . '</p>')
             ->editColumn('dia_cobro', fn($cliente) => '<p class="text-xs mb-0 text-warning">' . e($cliente->dia_cobro) . '</p>')
             ->editColumn('referencias', fn($cliente) => '<p class="text-xs mb-0" style="white-space: normal;">' . e($cliente->referencias) . '</p>')
-            ->editColumn('tipo', fn($cliente) => '<p class="text-xs mb-0" style="white-space: normal;">' . e($cliente->tipo) . '</p>')
             ->addColumn('acciones', function ($cliente) {
                 $html = '<a class="btn btn-link text-dark p-0 mx-1" title="Imprimir contrato" href="'
                     . route('clientes.contrato', $cliente->id) . '" target="_blank">'
@@ -77,8 +113,12 @@ class ClientesController extends Controller
             ->addColumn('estado', fn($cliente) => $cliente->activo
                 ? '<span class="badge bg-success text-white text-xs">Activo</span>'
                 : '<span class="badge bg-secondary text-white text-xs">Inactivo</span>')
-            ->orderColumn('estado', 'activo $1')
-            ->rawColumns(['nombre', 'telefono1', 'telefono2', 'dia_cobro', 'referencias', 'tipo', 'acciones', 'estado'])
+            ->orderColumn('estado', 'clientes.activo $1')
+            ->rawColumns([
+                'folio', 'nombre', 'paquete', 'telefono1',
+                'dia_cobro', 'referencias', 'acciones', 'estado',
+            ])
+            ->with('resumen', FiltroClientes::resumen($filtros))
             ->make(true);
     }
 

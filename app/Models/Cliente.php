@@ -111,7 +111,21 @@ class Cliente extends Model
                 ? Carbon::parse($this->fecha_contrato)->startOfMonth()
                 : $hoy->copy()->startOfMonth();
 
-            return $this->rangoDeMesesAdeudados($inicio, $hoy->copy()->startOfMonth());
+            $fin = $hoy->copy()->startOfMonth();
+
+            // El mes en que se firma el contrato siempre se cobra: el alta se
+            // registra y se cobra ese mismo mes.
+            //
+            // Para los meses posteriores aplica la misma regla que el resto
+            // del sistema: el mes en curso no se adeuda mientras no llegue el
+            // dia de cobro. Antes esta rama no lo validaba (si lo hacia la de
+            // clientes con pagos), y por eso un alta de fin de mes aparecia
+            // debiendo dos meses apenas empezaba el siguiente.
+            if ($fin->gt($inicio) && $hoy->lte($this->fechaDeCobroDelMes($hoy))) {
+                $fin->subMonthNoOverflow();
+            }
+
+            return $this->rangoDeMesesAdeudados($inicio, $fin);
         }
 
         $periodoFin = Carbon::parse($ultimaVenta->periodo_fin)->endOfMonth()->startOfDay();
@@ -130,14 +144,24 @@ class Cliente extends Model
 
         // El periodo cubierto termina dentro del mes actual: depende de si ya pasó
         // el día de cobro de este mes (misma regla que getEstadoPagoActual).
-        $diaCobro = min($this->dia_cobro ?: 1, $hoy->daysInMonth);
-        $fechaCobro = Carbon::create($hoy->year, $hoy->month, $diaCobro)->startOfDay();
-
-        if ($hoy->lte($fechaCobro)) {
+        if ($hoy->lte($this->fechaDeCobroDelMes($hoy))) {
             return [];
         }
 
         return $this->rangoDeMesesAdeudados($hoy->copy()->startOfMonth(), $hoy->copy()->startOfMonth());
+    }
+
+    /**
+     * Dia de cobro del cliente llevado al mes de la fecha dada.
+     *
+     * Se recorta a los dias que tiene el mes: un cliente que cobra el 31 no
+     * puede tener fecha de cobro en febrero.
+     */
+    protected function fechaDeCobroDelMes(Carbon $fecha): Carbon
+    {
+        $dia = min($this->dia_cobro ?: 1, $fecha->daysInMonth);
+
+        return Carbon::create($fecha->year, $fecha->month, $dia)->startOfDay();
     }
 
     protected function rangoDeMesesAdeudados(Carbon $inicio, Carbon $fin): array

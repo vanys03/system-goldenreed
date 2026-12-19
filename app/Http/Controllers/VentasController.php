@@ -5,6 +5,9 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Cliente;
 use App\Models\Venta;
+use App\Models\User;
+use App\Support\HistorialVentas;
+use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +18,7 @@ class VentasController extends Controller
     public function __construct()
     {
         $this->middleware('permission:Ver ventas')->only([
-            'index', 'calcularRecargo', 'buscarClientes', 'historial', 'corte',
+            'index', 'calcularRecargo', 'buscarClientes', 'historial', 'historialData', 'corte',
             'estadoCliente', 'ventasClientes', 'filtrarVentasClientes', 'filtrarCorte',
         ]);
         $this->middleware('permission:Crear ventas')->only(['store', 'pagarPorTransferencia']);
@@ -328,11 +331,116 @@ class VentasController extends Controller
 
     public function historial()
     {
-        $ventas = Venta::with(['cliente', 'usuario'])
-            ->orderBy('fecha_venta', 'desc')
-            ->get();
+        return view('ventas_historial.index', [
+            'usuarios' => User::orderBy('name')->get(['id', 'name']),
+            'zonas'    => Cliente::whereNotNull('zona')
+                ->where('zona', '!=', '')
+                ->distinct()
+                ->orderBy('zona')
+                ->pluck('zona'),
+        ]);
+    }
 
-        return view('ventas_historial.index', compact('ventas'));
+    /**
+     * Filas del historial para DataTables en modo server-side.
+     *
+     * Antes la vista pintaba las ~6,000 ventas de golpe en el HTML; ahora
+     * MySQL solo devuelve la pagina que se esta viendo. El resumen viaja en
+     * el mismo JSON para no hacer una segunda peticion.
+     */
+    public function historialData(Request $request)
+    {
+        $filtros = $request->only(HistorialVentas::FILTROS);
+
+        return DataTables::eloquent(HistorialVentas::paraTabla($filtros))
+
+            ->editColumn('cliente', function ($v) {
+                $folio = $v->cliente_folio ? '#' . $v->cliente_folio . ' · ' : '';
+                $tel = $v->cliente_telefono
+                    ? '<br><small class="text-secondary">' . e($v->cliente_telefono) . '</small>'
+                    : '';
+
+                return '<h6 class="mb-0 text-xs">' . e($v->cliente ?? 'Cliente eliminado') . '</h6>'
+                    . '<small class="text-secondary">' . $folio . e($v->cliente_zona ?? 'Sin zona') . '</small>'
+                    . $tel;
+            })
+
+            ->editColumn('usuario', fn($v) =>
+                '<p class="text-xs mb-0">' . e($v->usuario ?? 'N/A') . '</p>'
+            )
+
+            ->editColumn('fecha_venta', function ($v) {
+                $registro = $v->created_at ? $v->created_at->format('d/m/Y h:i A') : '—';
+
+                return '<p class="text-xs mb-0 text-center">'
+                    . ($v->fecha_venta ? $v->fecha_venta->format('d/m/Y') : '—')
+                    . '<br><small class="text-secondary">Reg. ' . $registro . '</small></p>';
+            })
+
+            ->addColumn('periodo', function ($v) {
+                if (!$v->periodo_inicio || !$v->periodo_fin) {
+                    return '<p class="text-xs mb-0 text-center text-secondary">—</p>';
+                }
+
+                return '<p class="text-xs mb-0 text-center">'
+                    . $v->periodo_inicio->format('d/m/y') . ' → ' . $v->periodo_fin->format('d/m/y')
+                    . '<br><small class="text-secondary">' . $v->meses . ' mes(es)</small></p>';
+            })
+
+            ->editColumn('tipo_pago', function ($v) {
+                $clase = match ($v->tipo_pago) {
+                    'Efectivo' => 'bg-gradient-success',
+                    'Transferencia' => 'bg-gradient-info',
+                    default => 'bg-gradient-secondary',
+                };
+
+                // Las ventas viejas guardaron '' en vez de NULL, por eso no
+                // basta con ?? para decidir la etiqueta.
+                $etiqueta = filled($v->tipo_pago) ? $v->tipo_pago : 'Sin registrar';
+
+                return '<span class="badge badge-sm ' . $clase . '">' . e($etiqueta) . '</span>';
+            })
+
+            ->editColumn('estado', function ($v) {
+                $clase = match ($v->estado) {
+                    'pagado' => 'bg-gradient-success',
+                    'pendiente' => 'bg-gradient-warning',
+                    'atrasado' => 'bg-gradient-danger',
+                    'cancelado' => 'bg-gradient-dark',
+                    default => 'bg-gradient-secondary',
+                };
+
+                return '<span class="badge badge-sm ' . $clase . '">' . e(ucfirst($v->estado)) . '</span>';
+            })
+
+            ->editColumn('total', function ($v) {
+                $extras = [];
+
+                if ($v->descuento > 0) {
+                    $extras[] = '-$' . number_format($v->descuento, 2) . ' desc.';
+                }
+
+                $recargo = $v->recargo_domicilio + $v->recargo_atraso;
+                if ($recargo > 0) {
+                    $extras[] = '+$' . number_format($recargo, 2) . ' rec.';
+                }
+
+                return '<p class="text-xs mb-0 fw-bold text-center">$' . number_format($v->total, 2) . '</p>'
+                    . ($extras
+                        ? '<small class="text-secondary d-block text-center">' . implode(' · ', $extras) . '</small>'
+                        : '');
+            })
+
+            ->addColumn('acciones', fn($v) =>
+                view('ventas_historial.partials.acciones', ['venta' => $v])->render()
+            )
+
+            ->rawColumns([
+                'cliente', 'usuario', 'fecha_venta', 'periodo',
+                'tipo_pago', 'estado', 'total', 'acciones',
+            ])
+            ->with('resumen', HistorialVentas::resumen($filtros))
+            ->make(true);
     }
     public function corte(Request $request)
     {
@@ -649,12 +757,22 @@ class VentasController extends Controller
 
     public function filtrarCorte(Request $request)
     {
-        $fecha = $request->fecha ?? now()->toDateString();
+        $request->validate([
+            'fecha_inicio' => 'nullable|date',
+            'fecha_fin' => 'nullable|date|after_or_equal:fecha_inicio',
+        ]);
+
+        // El corte paso de un solo dia a un rango. Si solo llega un extremo se
+        // usa como los dos, para que "un dia" siga siendo un caso del rango.
+        // El parametro 'fecha' se sigue aceptando por los enlaces viejos.
+        $inicio = $request->fecha_inicio ?: ($request->fecha ?: now()->toDateString());
+        $fin = $request->fecha_fin ?: $inicio;
+
         $usuario_id = $request->usuario_id;
         $tipo_cliente = $request->tipo_cliente;
 
         $query = Venta::with(['cliente', 'usuario'])
-            ->whereDate('created_at', $fecha);
+            ->whereBetween('created_at', [$inicio . ' 00:00:00', $fin . ' 23:59:59']);
 
         if ($usuario_id) {
             $query->where('usuario_id', $usuario_id);
@@ -670,6 +788,7 @@ class VentasController extends Controller
 
         return response()->json([
             'ventas' => $ventas,
+            'rango' => ['inicio' => $inicio, 'fin' => $fin],
             'totalEfectivo' => $ventas->where('tipo_pago', 'Efectivo')->sum('total'),
             'totalTransferencia' => $ventas->where('tipo_pago', 'Transferencia')->sum('total'),
             'conteoEfectivo' => $ventas->where('tipo_pago', 'Efectivo')->count(),

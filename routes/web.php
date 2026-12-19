@@ -177,6 +177,7 @@ Route::middleware(['auth', NoCache::class])->group(function () {
     Route::resource('ventas', VentasController::class)->except(['show']);
 
     Route::get('/ventas/historial', [VentasController::class, 'historial'])->name('ventas.historial');
+    Route::get('/ventas/historial/data', [VentasController::class, 'historialData'])->name('ventas.historial.data');
     Route::get('corte', [VentasController::class, 'corte'])->name('ventas.corte');
 
     Route::resource('auditoria', AuditoriaController::class);

@@ -5,33 +5,146 @@
 </script>
 @endif
 <script>
+    const $formClientes = $('#form-filtros-clientes');
     const tablaClientes = $('#tabla-clientes');
+
+    /**
+     * Lee el panel de filtros como objeto plano.
+     * Los checkboxes se resuelven aparte porque serializeArray() los omite
+     * cuando estan apagados y el backend espera 1 u omision, no "on".
+     */
+    function filtrosClientes() {
+        const datos = {};
+
+        $formClientes.serializeArray().forEach(campo => {
+            if (campo.value !== '') datos[campo.name] = campo.value;
+        });
+
+        ['sin_telefono', 'sin_documentos', 'sin_zona'].forEach(nombre => {
+            if ($formClientes.find('[name="' + nombre + '"]').is(':checked')) {
+                datos[nombre] = 1;
+            } else {
+                delete datos[nombre];
+            }
+        });
+
+        return datos;
+    }
+
     if (tablaClientes.length) {
-        tablaClientes.DataTable({
-            processing: false,
+        const dtClientes = tablaClientes.DataTable({
+            processing: true,
             serverSide: true,
-            ajax: '{{ route('clientes.data') }}',
-            pageLength: 10,
+            searching: false,          // el buscador propio va en el encabezado
+            pageLength: 25,
+            lengthMenu: [[10, 25, 50, 100], [10, 25, 50, 100]],
             deferRender: true,
+            order: [],
+
+            ajax: {
+                url: '{{ route('clientes.data') }}',
+                data: d => Object.assign(d, filtrosClientes()),
+            },
+
             language: {
                 url: '//cdn.datatables.net/plug-ins/1.13.6/i18n/es-MX.json'
             },
+
             columns: [
-                { data: 'nombre', name: 'nombre' },
-                { data: 'telefono1', name: 'telefono1' },
-                { data: 'telefono2', name: 'telefono2' },
-                { data: 'dia_cobro', name: 'dia_cobro' },
-                { data: 'referencias', name: 'referencias' },
-                { data: 'tipo', name: 'tipo', orderable: false },
-                { data: 'acciones', name: 'acciones', orderable: false, searchable: false },
-                { data: 'estado', name: 'estado', searchable: false }
+                { data: 'folio', name: 'clientes.folio', className: 'text-center' },
+                { data: 'nombre', name: 'clientes.nombre' },
+                { data: 'paquete', name: 'paquetes.nombre' },
+                { data: 'telefono1', name: 'clientes.telefono1' },
+                { data: 'dia_cobro', name: 'clientes.dia_cobro', className: 'text-center' },
+                { data: 'referencias', name: 'clientes.referencias' },
+                { data: 'acciones', name: 'acciones', orderable: false, searchable: false, className: 'text-center' },
+                { data: 'estado', name: 'estado', searchable: false, className: 'text-center' }
             ],
-            order: [],
-            initComplete: function () {
-                $('#loader-clientes').remove();
-                tablaClientes.removeClass('d-none');
-            }
         });
+
+        // El resumen viaja dentro del mismo JSON de la tabla.
+        tablaClientes.on('xhr.dt', function (e, settings, json) {
+            if (!json || !json.resumen) return;
+
+            $('#resumen-clientes [data-resumen]').each(function () {
+                const valor = json.resumen[$(this).data('resumen')];
+
+                $(this).text($(this).data('dinero') === 1
+                    ? '$' + Number(valor || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                    : Number(valor || 0).toLocaleString('es-MX'));
+            });
+        });
+
+        // ---- Filtros ----
+        let debounceClientes = null;
+
+        function recargarClientes() {
+            dtClientes.ajax.reload();
+            pintarContadorClientes();
+        }
+
+        $formClientes.on('input', 'input[type="text"]', function () {
+            clearTimeout(debounceClientes);
+            debounceClientes = setTimeout(recargarClientes, 400);
+        });
+
+        $formClientes.on('change', 'select, input[type="date"], input[type="checkbox"]', recargarClientes);
+
+        // El badge cuenta solo lo que esta dentro del panel plegado: el
+        // buscador vive en el encabezado y siempre se ve, asi que incluirlo
+        // haria que el contador hablara de algo que no esta escondido.
+        function pintarContadorClientes() {
+            const filtros = filtrosClientes();
+            delete filtros.buscar;
+
+            const total = Object.keys(filtros).length;
+            const $chip = $('#chip-filtros-clientes');
+
+            if (total === 0) {
+                $chip.addClass('d-none');
+                return;
+            }
+
+            $chip.removeClass('d-none').text(total + (total === 1 ? ' filtro activo' : ' filtros activos'));
+        }
+
+        // Se arma a mano y no con toISOString(), que convierte a UTC y en
+        // Mexico (UTC-6) adelanta un dia cuando ya pasaron las 18:00.
+        const isoLocal = fecha => fecha.getFullYear() + '-'
+            + String(fecha.getMonth() + 1).padStart(2, '0') + '-'
+            + String(fecha.getDate()).padStart(2, '0');
+
+        $('.preset-alta').on('click', function () {
+            const hoy = new Date();
+
+            const rangos = {
+                mes: [new Date(hoy.getFullYear(), hoy.getMonth(), 1),
+                      new Date(hoy.getFullYear(), hoy.getMonth() + 1, 0)],
+                anio: [new Date(hoy.getFullYear(), 0, 1),
+                       new Date(hoy.getFullYear(), 11, 31)],
+                todo: null,
+            };
+
+            const rango = rangos[$(this).data('preset')];
+
+            $formClientes.find('[name="fecha_inicio"]').val(rango ? isoLocal(rango[0]) : '');
+            $formClientes.find('[name="fecha_fin"]').val(rango ? isoLocal(rango[1]) : '');
+
+            $('.preset-alta').removeClass('active');
+            if (rango) $(this).addClass('active');
+
+            recargarClientes();
+        });
+
+        $('#btn-limpiar-filtros-clientes').on('click', function () {
+            $formClientes[0].reset();
+            $formClientes.find('input[type="date"]').val('');
+            $formClientes.find('input[type="checkbox"]').prop('checked', false);
+            $('.preset-alta').removeClass('active');
+            recargarClientes();
+        });
+
+        pintarContadorClientes();
     }
 
     document.getElementById('btn-confirmar-contrato-blanco')?.addEventListener('click', function () {
