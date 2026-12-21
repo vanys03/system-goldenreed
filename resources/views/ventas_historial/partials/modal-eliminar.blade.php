@@ -28,3 +28,19 @@
     </div>
   </div>
 </div>
+
+@push('scripts')
+<script>
+// Delegado en document: en el historial las filas llegan por AJAX y en
+// ventas.index se pintan con Blade; el mismo manejador sirve para ambas.
+document.addEventListener('click', function (e) {
+    const boton = e.target.closest('.btn-modalEliminarVenta');
+    if (!boton) return;
+
+    document.getElementById('nombreClienteEliminar').textContent = boton.dataset.cliente || '';
+    document.getElementById('formEliminarVenta').action = @json(url('/ventas')) + '/' + boton.dataset.id;
+
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('modalEliminarVenta')).show();
+});
+</script>
+@endpush

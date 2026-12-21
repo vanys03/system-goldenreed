@@ -77,9 +77,10 @@ Route::middleware(['auth', NoCache::class])->group(function () {
 
     Route::get('/api/ventas/{venta}', function (App\Models\Venta $venta) {
         return response()->json([
-            'cliente' => $venta->cliente->nombre,
-            'paquete' => optional($venta->cliente->paquete)->nombre ?? 'N/A',
-            'paquete_precio' => optional($venta->cliente->paquete)->precio ?? 0,
+            'id' => $venta->id,
+            'cliente' => optional($venta->cliente)->nombre,
+            'paquete' => optional(optional($venta->cliente)->paquete)->nombre ?? 'N/A',
+            'paquete_precio' => optional(optional($venta->cliente)->paquete)->precio ?? 0,
             'meses' => $venta->meses,
             'subtotal' => $venta->subtotal,
             'descuento' => $venta->descuento,

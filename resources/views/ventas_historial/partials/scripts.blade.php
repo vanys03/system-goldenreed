@@ -263,72 +263,9 @@ $(function () {
 
     $('#modalExportarVentas').on('show.bs.modal', describirExportacion);
 
-    // ================================================================
-    // ACCIONES POR FILA - delegadas, las filas se crean tras el AJAX
-    // ================================================================
-    let ventaIdActual = null;
-
-    $tabla.on('click', '.btn-ver-venta', function () {
-        ventaIdActual = $(this).data('id');
-
-        fetch(`{{ url('/api/ventas') }}/${ventaIdActual}`)
-            .then(respuesta => {
-                if (!respuesta.ok) throw new Error('Error de red');
-                return respuesta.json();
-            })
-            .then(datos => {
-                const texto = (id, valor) => {
-                    const nodo = document.getElementById(id);
-                    if (nodo) nodo.textContent = valor;
-                };
-
-                texto('detalle_cliente', datos.cliente ?? '—');
-                texto('detalle_paquete', datos.paquete ?? '—');
-                texto('detalle_meses', datos.meses ?? '—');
-                texto('detalle_descuento', `$${datos.descuento ?? '0.00'}`);
-                texto('detalle_recargo_domicilio', `$${datos.recargo_domicilio ?? '0.00'}`);
-                texto('detalle_recargo_atraso', `$${datos.recargo_atraso ?? '0.00'}`);
-                texto('detalle_total', `$${datos.total ?? '0.00'}`);
-
-                new bootstrap.Modal(document.getElementById('modalDetalleVenta')).show();
-            })
-            .catch(error => {
-                console.error('Error al cargar la venta:', error);
-                alert('Hubo un problema al cargar los datos.');
-            });
-    });
-
-    $tabla.on('click', '.btn-modalEliminarVenta', function () {
-        const nodoNombre = document.getElementById('nombreClienteEliminar');
-        if (nodoNombre) nodoNombre.textContent = $(this).data('cliente');
-
-        $('#formEliminarVenta').attr('action', `{{ url('/ventas') }}/${$(this).data('id')}`);
-
-        new bootstrap.Modal(document.getElementById('modalEliminarVenta')).show();
-    });
-
-    $('#btnReimprimirTicket').on('click', function () {
-        if (!ventaIdActual) {
-            alert('Primero selecciona una venta válida.');
-            return;
-        }
-
-        $('.iframe-impresion-ticket').remove();
-
-        const iframe = document.createElement('iframe');
-        iframe.src = `{{ url('/ventas') }}/${ventaIdActual}/ticket`;
-        iframe.className = 'iframe-impresion-ticket';
-        iframe.style.cssText = 'width:0;height:0;border:0;visibility:hidden;';
-
-        document.body.appendChild(iframe);
-    });
-
-    // Bootstrap a veces deja el backdrop pegado al cerrar desde AJAX.
-    $('#modalDetalleVenta').on('hidden.bs.modal', function () {
-        document.body.classList.remove('modal-open');
-        document.body.removeAttribute('style');
-        $('.modal-backdrop').remove();
-    });
+    // Ver detalle / reimprimir: modal-confirmacion.blade.php
+    // Eliminar: modal-eliminar.blade.php
+    // Viven alli porque tambien los usa ventas.index, que no tiene esta tabla.
 });
 
 // Fuera del $(function(){}) porque el calculo de rangos lo usa al definirse.

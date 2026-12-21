@@ -176,8 +176,8 @@
                                     <td>{{ ucfirst($venta->tipo_pago ?? 'N/A') }}</td>
                                     <td>${{ number_format($venta->total, 2) }}</td>
                                     <td class="text-center">
-                                        <button class="btn btn-link text-info p-0 mx-1 btn-ver-venta" title="Ver"
-                                            data-id="{{ $venta->id }}" data-bs-toggle="modal" data-bs-target="#modalDetalleVenta">
+                                        <button type="button" class="btn btn-link text-info p-0 mx-1 btn-ver-venta" title="Ver detalle y reimprimir"
+                                            data-id="{{ $venta->id }}">
                                             <span class="material-icons">visibility</span>
                                         </button>
                                         @can('Editar ventas')
